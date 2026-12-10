@@ -1474,6 +1474,48 @@ class TestLogging(unittest.TestCase):
         self.assertEqual(mock_stderr.getvalue(), "")
 
     @patch("sys.stdout", new_callable=StringIO)
+    def test_json_formatter_includes_exception_chain(self, mock_stdout):
+        try:
+            try:
+                try:
+                    raise ValueError("initial failure")
+                except ValueError:
+                    raise KeyError("context failure")
+            except KeyError as cause:
+                raise RuntimeError("outer failure") from cause
+        except RuntimeError:
+            logging.getLogger("test.logger").exception("test exception")
+
+        exception_log = json.loads(mock_stdout.getvalue())
+        self.assertEqual(exception_log["errorMessage"], "outer failure")
+        self.assertEqual(exception_log["errorType"], "RuntimeError")
+        self.assertIsInstance(exception_log["stackTrace"], list)
+        trace = "".join(exception_log["stackTrace"])
+        self.assertLess(
+            trace.index("ValueError: initial failure"), trace.index("KeyError:")
+        )
+        self.assertLess(
+            trace.index("KeyError:"), trace.index("RuntimeError: outer failure")
+        )
+        self.assertIn("During handling of the above exception", trace)
+        self.assertIn("was the direct cause of the following exception", trace)
+
+    @patch("sys.stdout", new_callable=StringIO)
+    def test_json_formatter_omits_suppressed_exception_context(self, mock_stdout):
+        try:
+            try:
+                raise ValueError("suppressed failure")
+            except ValueError:
+                raise RuntimeError("outer failure") from None
+        except RuntimeError:
+            logging.getLogger("test.logger").exception("test exception")
+
+        exception_log = json.loads(mock_stdout.getvalue())
+        self.assertEqual(exception_log["errorType"], "RuntimeError")
+        self.assertEqual(len(exception_log["stackTrace"]), 1)
+        self.assertNotIn("suppressed failure", "".join(exception_log["stackTrace"]))
+
+    @patch("sys.stdout", new_callable=StringIO)
     @patch("sys.stderr", new_callable=StringIO)
     def test_log_level(self, mock_stderr, mock_stdout):
         logger = logging.getLogger("test.logger")
