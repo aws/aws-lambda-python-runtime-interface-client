@@ -89,8 +89,9 @@ class JsonFormatter(logging.Formatter):
             return None
 
         error = exc_info[1]
-        if error.__cause__ is not None or (
-            error.__context__ is not None and not error.__suppress_context__
+        if isinstance(error, BaseException) and (
+            error.__cause__ is not None
+            or (error.__context__ is not None and not error.__suppress_context__)
         ):
             return traceback.format_exception(*exc_info)
         return traceback.format_tb(exc_info[2])

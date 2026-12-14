@@ -1474,6 +1474,16 @@ class TestLogging(unittest.TestCase):
         self.assertEqual(mock_stderr.getvalue(), "")
 
     @patch("sys.stdout", new_callable=StringIO)
+    def test_json_formatter_accepts_exception_type_without_value(self, mock_stdout):
+        logging.getLogger("test.logger").error(
+            "test exception", exc_info=(RuntimeError, None, None)
+        )
+        exception_log = json.loads(mock_stdout.getvalue())
+        self.assertEqual(exception_log["message"], "test exception")
+        self.assertEqual(exception_log["errorType"], "RuntimeError")
+        self.assertEqual(exception_log["stackTrace"], [])
+
+    @patch("sys.stdout", new_callable=StringIO)
     def test_json_formatter_includes_exception_chain(self, mock_stdout):
         try:
             try:
